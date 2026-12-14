@@ -11,7 +11,7 @@
             // nanoCAD — нативный процесс с хостингом .NET; адаптер не может
             // определить RuntimeId автоматически ("Unable to determine
             // RuntimeId"), поэтому архитектура задана явно (nanoCAD x64).
-            "targetArchitecture": "x64"
+            "targetArchitecture": "x86_64"
         }
     ]
 }
