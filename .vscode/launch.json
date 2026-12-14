@@ -7,7 +7,11 @@
             "name": "Attach: nanoCAD",
             "type": "coreclr",
             "request": "attach",
-            "processId": "${command:pickProcess}"
+            "processId": "${command:pickProcess}",
+            // nanoCAD — нативный процесс с хостингом .NET; адаптер не может
+            // определить RuntimeId автоматически ("Unable to determine
+            // RuntimeId"), поэтому архитектура задана явно (nanoCAD x64).
+            "targetArchitecture": "x64"
         }
     ]
 }

@@ -29,12 +29,19 @@ namespace NCadSkill.Commands
         [CommandMethod(CommandName)]
         public static void PrintVersion()
         {
+            Diagnostics.Write(CommandName + ": вызов");
             var doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null) return;
+            if (doc == null)
+            {
+                Diagnostics.Write(CommandName + ": нет активного документа");
+                return;
+            }
 
+            var version = GetPluginVersion();
             doc.Editor.WriteMessage(
                 "\nNCadSkill: версия плагина {0}\n",
-                GetPluginVersion());
+                version);
+            Diagnostics.Write(CommandName + ": OK, версия " + version);
         }
     }
 }

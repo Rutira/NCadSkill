@@ -14,6 +14,8 @@ namespace NCadSkill
         /// </summary>
         public void Initialize()
         {
+            Diagnostics.Write("Initialize: плагин загружен, версия " +
+                Commands.VersionCommands.GetPluginVersion());
             var doc = Application.DocumentManager.MdiActiveDocument;
             if (doc != null)
             {

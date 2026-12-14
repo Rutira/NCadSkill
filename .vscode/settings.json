@@ -1,6 +1,23 @@
 {
     "dotnet.defaultSolution": "NCadSkill.sln",
     "dotnet.defaultLaunchProfile": "",
+    // Привязка .NET SDK для C# Dev Kit 11.x:
+    // Dev Kit 11.12.10 требует SDK >= 10.0.400 (stable channel) для
+    // операций рабочего пространства; SDK 6.0.428 отклоняется.
+    // Сборка проекта при этом по-прежнему идёт на SDK 6.0.428 (tasks.json).
+    "dotnet.projectSdkPath": "C:\\APP\\dotnet-sdk-10.0\\dotnet.exe",
+    // Терминал рабочего пространства: системная политика выполнения
+    // сценариев (Restricted) блокирует загрузку профиля
+    // C:\\DOCUMENTS\\WindowsPowerShell\\profile.ps1 (PSSecurityException
+    // при каждом открытии папки). -NoProfile + Bypass обходят ошибку,
+    // не меняя системную политику.
+    "terminal.integrated.defaultProfile.windows": "PowerShell",
+    "terminal.integrated.profiles.windows": {
+        "PowerShell": {
+            "source": "PowerShell",
+            "args": ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+        }
+    },
     "files.encoding": "utf8",
     "editor.renderWhitespace": "boundary"
 }
