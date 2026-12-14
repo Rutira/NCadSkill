@@ -1,0 +1,12 @@
+Всегда отвечай на русском языке, пиши комментарии в коде на русском, учитывай специфику API nanoCAD / .NET.
+
+## Контекст проекта NCadSkill
+
+- **Тип проекта**: Плагин для nanoCAD на .NET Framework 4.8
+- **Язык**: C# 10.0
+- **Среда**: Visual Studio 2022
+- **Основные сборки**: hostdb.dll, hostdbmgd.dll, hostmgd.dll, TD.dll
+- **Интерфейс плагина**: IExtensionApplication
+- **Команды**: регистрируются через атрибут [CommandMethod("ИМЯ_КОМАНДЫ")]
+- **Пространства имён**: HostMgd.ApplicationServices, HostMgd.EditorInput, HostMgd.Runtime, Teigha.DatabaseServices
+- **Префикс команд**: NCS_

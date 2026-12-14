@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>10.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>NCadSkill</AssemblyName>
+    <RootNamespace>NCadSkill</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PlatformTarget>x64</PlatformTarget>
+    <OutputPath>bin\$(Configuration)</OutputPath>
+    <NoWarn>MSB3277;MSB3243</NoWarn>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+
+  <!-- Путь к SDK nanoCAD -->
+  <PropertyGroup>
+    <NanoCadSdkPath>C:\APP\NC_SDK_RU_25\include-x64</NanoCadSdkPath>
+  </PropertyGroup>
+
+  <!-- Путь к .NET 6.0 reference assemblies -->
+  <PropertyGroup>
+    <Net60RefPath>C:\APP\dotnet-sdk-6.0.428-win-x64\packs\Microsoft.NETCore.App.Ref\6.0.36\ref\net6.0</Net60RefPath>
+  </PropertyGroup>
+
+  <!-- Сборки nanoCAD -->
+  <ItemGroup>
+    <Reference Include="hostdbmgd.dll" HintPath="$(NanoCadSdkPath)\hostdbmgd.dll" Private="False" />
+    <Reference Include="hostmgd.dll" HintPath="$(NanoCadSdkPath)\hostmgd.dll" Private="False" />
+  </ItemGroup>
+
+  <!-- Явно добавляем System.Runtime из .NET 6.0 для разрешения зависимостей сборок nanoCAD -->
+  <ItemGroup>
+    <Reference Include="System.Runtime" HintPath="$(Net60RefPath)\System.Runtime.dll" Private="False" />
+  </ItemGroup>
+
+</Project>

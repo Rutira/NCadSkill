@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // Отладка плагина: запустите nanoCAD, затем
+            // F5 -> "Attach: nanoCAD" -> выберите процесс nCad.exe
+            "name": "Attach: nanoCAD",
+            "type": "coreclr",
+            "request": "attach",
+            "processId": "${command:pickProcess}"
+        }
+    ]
+}

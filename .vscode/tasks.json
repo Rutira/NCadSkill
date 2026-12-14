@@ -1,0 +1,58 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build",
+            "type": "process",
+            "command": "C:\\APP\\dotnet-sdk-6.0.428-win-x64\\dotnet.exe",
+            "args": [
+                "build",
+                "${workspaceFolder}\\NCadSkill.sln",
+                "--configuration",
+                "Debug",
+                "--nologo"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "build: release",
+            "type": "process",
+            "command": "C:\\APP\\dotnet-sdk-6.0.428-win-x64\\dotnet.exe",
+            "args": [
+                "build",
+                "${workspaceFolder}\\NCadSkill.sln",
+                "--configuration",
+                "Release",
+                "--nologo"
+            ],
+            "group": "build",
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "clean",
+            "type": "process",
+            "command": "C:\\APP\\dotnet-sdk-6.0.428-win-x64\\dotnet.exe",
+            "args": [
+                "clean",
+                "${workspaceFolder}\\NCadSkill.sln",
+                "--nologo"
+            ],
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "restore",
+            "type": "process",
+            "command": "C:\\APP\\dotnet-sdk-6.0.428-win-x64\\dotnet.exe",
+            "args": [
+                "restore",
+                "${workspaceFolder}\\NCadSkill.sln",
+                "--nologo"
+            ],
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}
