@@ -97,6 +97,8 @@ namespace NCadSkill.Commands
                 bool tables = form.TablesChecked;
                 bool shx = form.UseShxSource;
                 bool saveRevision = form.SaveRevisionChecked;
+                bool purge = form.PurgeRequested;
+                bool overkill = form.OverkillRequested;
 
                 // 3а. Ветка «PDFIMPORT» — интеграция со встроенным импортом
                 // («Файл -&gt; Импорт PDF...»): вызов встроенной команды.
@@ -151,9 +153,7 @@ namespace NCadSkill.Commands
                 Diagnostics.Write(sb.ToString());
 
                 if (areaIsWindow)
-                    Diagnostics.Write(CommandName + ": окно выбора — будет реализовано на шаге 5 роадмапа (скелет: область не ограничена)");
-                if (shx)
-                    Diagnostics.Write(CommandName + ": SHX-источник выбран — встроенная команда распознавания будет использована на шаге 5 (имя: открытый пункт №5)");
+                    Diagnostics.Write(CommandName + ": окно выбора — два угла запрашиваются ядром распознавания (шаг 5)");
 
                 // Y/N сохранение редакции до распознавания (видение пользователя).
                 if (saveRevision)
@@ -173,12 +173,70 @@ namespace NCadSkill.Commands
                     Diagnostics.Write(CommandName + ": редакция: пользователь выбрал НЕ сохранять (N)");
                 }
 
-                Diagnostics.Write(CommandName + ": ядро распознавания не выполняется (шаги 5–7 роадмапа); примитивы не изменялись");
+                // 5. Ядро распознавания надписей (шаг 5 роадмапа).
+                if (texts)
+                {
+                    var coreOpts = new RecognizeTextCore.Options
+                    {
+                        WindowArea = areaIsWindow,
+                        Purge = purge,
+                        Overkill = overkill,
+                        ShxSource = shx
+                    };
+                    var coreRep = RecognizeTextCore.RunTextRecognition(doc, coreOpts);
+                    foreach (string line in coreRep.Lines)
+                        Diagnostics.Write(line);
+                    doc.Editor.WriteMessage(
+                        "\n{0}: распознано надписей: создано={1}, удалено исходных={2}, пропущено на слое={3}; " +
+                        "слоёв создано={4}, уже={5}; тексто-подобная геометрия: примитивов={6}, зон={7}\n",
+                        CommandName, coreRep.TextsCreated, coreRep.TextsErased, coreRep.TextsSkippedOnLayer,
+                        coreRep.LayersCreated, coreRep.LayersExisted, coreRep.TextLikePrimitives, coreRep.TextLikeZones);
+                    if (coreRep.WindowAborted)
+                        Diagnostics.Write(CommandName + ": распознавание отменено (окно выбора не задано)");
+                }
+                else
+                {
+                    Diagnostics.Write(CommandName + ": тип «надписи» не выбран — ядро распознавания не выполнялось");
+                }
+
+                var otherTypes = new List<string>();
+                if (dims) otherTypes.Add("размеры");
+                if (leaders) otherTypes.Add("выноски");
+                if (hatches) otherTypes.Add("штриховки");
+                if (tables) otherTypes.Add("таблицы");
+                if (otherTypes.Count > 0)
+                    Diagnostics.Write(CommandName + ": типы [" + string.Join(",", otherTypes.ToArray()) + "] — шаг 6 роадмапа (не реализовано)");
+
                 Diagnostics.Write(CommandName + ": OK");
-                doc.Editor.WriteMessage(
-                    "\n{0}: настройки применены (скелет шага 4; распознавание — шаги 5–7 роадмапа)\n",
-                    CommandName);
+                doc.Editor.WriteMessage("\n{0}: OK\n", CommandName);
             }
+        }
+
+        /// <summary>
+        /// Автономная команда ядра распознавания надписей (шаг 5 роадмапа):
+        /// вся область ModelSpace, без предобработки/SHX — для headless-проверок
+        /// и прямого вызова; настройки потока распознавания — через
+        /// NCS_PDF_RECOGNIZE_DLG (форма шага 4).
+        /// </summary>
+        [CommandMethod(RecognizeTextCore.CommandName)]
+        public static void PdfRecognizeText()
+        {
+            Diagnostics.Write(RecognizeTextCore.CommandName + ": вызов");
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            if (doc == null)
+            {
+                Diagnostics.Write(RecognizeTextCore.CommandName + ": нет активного документа");
+                return; // поведение-охранник: без документа команда молча выходит
+            }
+            var rep = RecognizeTextCore.RunTextRecognition(doc, new RecognizeTextCore.Options());
+            foreach (string line in rep.Lines)
+                Diagnostics.Write(line);
+            doc.Editor.WriteMessage(
+                "\n{0}: распознано надписей: создано={1}, удалено исходных={2}, пропущено на слое={3}; " +
+                "слоёв создано={4}, уже={5}; тексто-подобная геометрия: примитивов={6}, зон={7}\n",
+                RecognizeTextCore.CommandName, rep.TextsCreated, rep.TextsErased, rep.TextsSkippedOnLayer,
+                rep.LayersCreated, rep.LayersExisted, rep.TextLikePrimitives, rep.TextLikeZones);
+            Diagnostics.Write(RecognizeTextCore.CommandName + ": OK");
         }
 
         /// <summary>

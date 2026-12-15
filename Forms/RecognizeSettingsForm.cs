@@ -40,6 +40,8 @@ namespace NCadSkill.Forms
         private readonly CheckBox chkTables;
         private readonly CheckBox chkShxSource;
         private readonly CheckBox chkSaveRevision;
+        private readonly CheckBox chkPurge;
+        private readonly CheckBox chkOverkill;
         private readonly Button btnPdfImport;
         private readonly Button btnCancel;
         private readonly Button btnRecognize;
@@ -71,6 +73,12 @@ namespace NCadSkill.Forms
         /// <summary>Отметка «сохранять редакцию до распознавания» (Y/N).</summary>
         public bool SaveRevisionChecked => chkSaveRevision != null && chkSaveRevision.Checked;
 
+        /// <summary>Отметка предобработки «ОЧИСТИТЬ (PURGE)».</summary>
+        public bool PurgeRequested => chkPurge != null && chkPurge.Checked;
+
+        /// <summary>Отметка предобработки «ПОВТОР (OVERKILL)».</summary>
+        public bool OverkillRequested => chkOverkill != null && chkOverkill.Checked;
+
         /// <summary>
         /// Конструктор формы настроек.
         /// </summary>
@@ -94,7 +102,7 @@ namespace NCadSkill.Forms
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = true; // видимое top-level окно — условие EnumWindows-пробы
-            ClientSize = new Size(560, 437);
+            ClientSize = new Size(560, 480);
 
             var lblTitle = new Label
             {
@@ -131,7 +139,7 @@ namespace NCadSkill.Forms
                 Top = 22,
                 Width = 250,
                 Height = 22,
-                Text = "Окно выбора (шаг 5 роадмапа)"
+                Text = "Окно выбора (два угла в командной строке)"
             };
             grpArea.Controls.Add(rbAllSpace);
             grpArea.Controls.Add(rbWindowArea);
@@ -197,7 +205,7 @@ namespace NCadSkill.Forms
                 Top = 96,
                 Width = 516,
                 Height = 18,
-                Text = "Счётчики — оценка ModelSpace (скелет шага 4); распознавание — шаги 5–7."
+                Text = "Счётчики — оценка ModelSpace; распознавание надписей — ядро шага 5 (NCS_PDF_RECOGNIZE_TEXT)."
             };
             grpTypes.Controls.Add(chkTexts);
             grpTypes.Controls.Add(chkDims);
@@ -222,7 +230,7 @@ namespace NCadSkill.Forms
                 Top = 20,
                 Width = 516,
                 Height = 22,
-                Text = "Встроенная «Распознать текст SHX» (использовать на шаге 5 роадмапа)"
+                Text = "Встроенная «Распознать текст SHX» (ядро шага 5; имя команды — открытый пункт №5)"
             };
             var lblShxCommand = new Label
             {
@@ -237,11 +245,49 @@ namespace NCadSkill.Forms
             grpSource.Controls.Add(lblShxCommand);
             Controls.Add(grpSource);
 
+            // --- Группа «Предобработка (опции потока)» (дополнение видения сессии 7) ---
+            var grpPre = new GroupBox
+            {
+                Left = 12,
+                Top = 309,
+                Width = 536,
+                Height = 66,
+                Text = "Предобработка (опции потока распознавания)"
+            };
+            chkPurge = new CheckBox
+            {
+                Left = 14,
+                Top = 20,
+                Width = 250,
+                Height = 22,
+                Text = "ОЧИСТИТЬ (PURGE)"
+            };
+            chkOverkill = new CheckBox
+            {
+                Left = 280,
+                Top = 20,
+                Width = 250,
+                Height = 22,
+                Text = "ПОВТОР (OVERKILL)"
+            };
+            var lblPreHint = new Label
+            {
+                Left = 14,
+                Top = 44,
+                Width = 516,
+                Height = 18,
+                Text = "Встроенные команды ставятся в очередь после распознавания (ПОЛРЕД/КОНТУР — шаг 6)."
+            };
+            grpPre.Controls.Add(chkPurge);
+            grpPre.Controls.Add(chkOverkill);
+            grpPre.Controls.Add(lblPreHint);
+            Controls.Add(grpPre);
+
             // --- Группа «Перед распознаванием» (Y/N сохранение редакции) ---
             var grpSave = new GroupBox
             {
                 Left = 12,
-                Top = 309,
+                Top = 381,
                 Width = 536,
                 Height = 48,
                 Text = "Перед распознаванием"
@@ -262,7 +308,7 @@ namespace NCadSkill.Forms
             btnPdfImport = new Button
             {
                 Left = 12,
-                Top = 368,
+                Top = 437,
                 Width = 190,
                 Height = 30,
                 Text = PdfImportButtonMark + " (встроенный импорт)"
@@ -272,7 +318,7 @@ namespace NCadSkill.Forms
             btnCancel = new Button
             {
                 Left = 320,
-                Top = 368,
+                Top = 437,
                 Width = 100,
                 Height = 30,
                 Text = CancelButtonText
@@ -282,7 +328,7 @@ namespace NCadSkill.Forms
             btnRecognize = new Button
             {
                 Left = 432,
-                Top = 368,
+                Top = 437,
                 Width = 116,
                 Height = 30,
                 Text = RecognizeButtonText
