@@ -7,7 +7,7 @@ namespace NCadSkill.Forms
 {
     /// <summary>
     /// Модальная форма настроек распознавания PDF (роадмап
-    /// pdf-recognition-plan, шаги 4+6): выбор области распознавания, checkbox'ы
+    /// pdf-recognition-plan, шаги 4+6+7): выбор области распознавания, checkbox'ы
     /// типов объектов со счётчиками найденного, источник распознавания SHX
     /// (открытый пункт №5 — имя команды уточняется; контрол отключён
     /// Enabled=false до реализации), Y/N-сохранение редакции до распознавания,
@@ -15,9 +15,8 @@ namespace NCadSkill.Forms
     /// и опции предобработки PURGE/OVERKILL (шаг 5) + PEDIT/BOUNDARY (шаг 6).
     /// Форма «глупая»: только сбор настроек; журналирование и действия —
     /// на стороне команды (Commands/PdfRecognizeCommands.cs).
-    /// Раскладка сессии 12: 560x427 (правки владельца: обрезанные надписи
-    /// уложены в габариты, избыточные пояснительные подписи убраны с формы,
-    /// кнопки client y=389 — якоря протоколов 12/320/432).
+    /// Раскладка шага 7: 560x479; новая группа блоков/групп, существующие
+    /// «Перед распознаванием» и кнопки сдвинуты вниз на 52 px.
     /// </summary>
     public class RecognizeSettingsForm : Form
     {
@@ -48,6 +47,8 @@ namespace NCadSkill.Forms
         private readonly CheckBox chkOverkill;
         private readonly CheckBox chkPedit;
         private readonly CheckBox chkBoundary;
+        private readonly CheckBox chkGroups;
+        private readonly CheckBox chkColorControl;
         private readonly Button btnPdfImport;
         private readonly Button btnCancel;
         private readonly Button btnRecognize;
@@ -91,6 +92,12 @@ namespace NCadSkill.Forms
         /// <summary>Отметка предобработки «КОНТУР (BOUNDARY)» (шаг 6).</summary>
         public bool BoundaryRequested => chkBoundary != null && chkBoundary.Checked;
 
+        /// <summary>Запрос пользователя на распознавание блоков/групп (шаг 7).</summary>
+        public bool GroupsRequested => chkGroups != null && chkGroups.Checked;
+
+        /// <summary>Ограничивать кластеры одним эффективным цветом (правило P&amp;ID).</summary>
+        public bool ColorControlRequested => chkColorControl != null && chkColorControl.Checked;
+
         /// <summary>
         /// Конструктор формы настроек.
         /// </summary>
@@ -118,7 +125,7 @@ namespace NCadSkill.Forms
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = true; // видимое top-level окно — условие EnumWindows-пробы
-            ClientSize = new Size(560, 427); // сессия 12: компактная раскладка без избыточных подписей
+            ClientSize = new Size(560, 479); // шаг 7: место для новой группы блоков/групп
 
             var lblTitle = new Label
             {
@@ -296,11 +303,41 @@ namespace NCadSkill.Forms
             grpPre.Controls.Add(chkBoundary);
             Controls.Add(grpPre);
 
+            // --- Группа «Блоки/группы» (шаг 7) ---
+            var grpGroups = new GroupBox
+            {
+                Left = 12,
+                Top = 333,
+                Width = 536,
+                Height = 48,
+                Text = "Блоки/группы (шаг 7)"
+            };
+            chkGroups = new CheckBox
+            {
+                Left = 14,
+                Top = 17,
+                Width = 260,
+                Height = 22,
+                Text = "Определять блоки/группы (Y/N)"
+            };
+            chkColorControl = new CheckBox
+            {
+                Left = 280,
+                Top = 17,
+                Width = 250,
+                Height = 22,
+                Text = "Контроль цвета (один цвет, P&ID)",
+                Checked = true
+            };
+            grpGroups.Controls.Add(chkGroups);
+            grpGroups.Controls.Add(chkColorControl);
+            Controls.Add(grpGroups);
+
             // --- Группа «Перед распознаванием» (Y/N сохранение редакции) ---
             var grpSave = new GroupBox
             {
                 Left = 12,
-                Top = 333,
+                Top = 385,
                 Width = 536,
                 Height = 48,
                 Text = "Перед распознаванием"
@@ -324,7 +361,7 @@ namespace NCadSkill.Forms
             btnPdfImport = new Button
             {
                 Left = 12,
-                Top = 389, // сессия 12: якорь протоколов client 12,389
+                Top = 441, // шаг 7: якорь протокола client 12,441
                 Width = 190,
                 Height = 30,
                 Text = PdfImportButtonMark
@@ -334,7 +371,7 @@ namespace NCadSkill.Forms
             btnCancel = new Button
             {
                 Left = 320,
-                Top = 389, // сессия 12: якорь протоколов client 320,389
+                Top = 441, // шаг 7: якорь протокола client 320,441
                 Width = 100,
                 Height = 30,
                 Text = CancelButtonText
@@ -344,7 +381,7 @@ namespace NCadSkill.Forms
             btnRecognize = new Button
             {
                 Left = 432,
-                Top = 389, // сессия 12: якорь протоколов client 432,389
+                Top = 441, // шаг 7: якорь протокола client 432,441
                 Width = 116,
                 Height = 30,
                 Text = RecognizeButtonText

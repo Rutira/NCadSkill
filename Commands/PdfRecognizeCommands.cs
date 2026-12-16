@@ -16,16 +16,15 @@ namespace NCadSkill.Commands
     /// WinForms-форма настроек распознавания + интеграция со встроенным импортом
     /// PDF («Файл -&gt; Импорт PDF...» = PDFIMPORT) + ядра распознавания:
     /// шаг 5 (надписи — RecognizeTextCore) и шаг 6 (размеры/выноски/штриховки/
-    /// таблицы — RecognizeObjectsCore). Поток команды:
+    /// таблицы — RecognizeObjectsCore, блоки/группы — RecognizeGroupsCore).
+    /// Поток команды:
     /// 1. Подсчёт найденного по типам объектов (ModelSpace, только чтение);
     /// 2. Модальная форма настроек (Forms/RecognizeSettingsForm): область,
-    ///    checkbox'ы типов, счётчики, источник SHX, Y/N сохранение редакции,
-    ///    предобработка PURGE/OVERKILL/PEDIT/BOUNDARY;
-    /// 3. Ветки: «Распознать» (OK — окно выбора ОДИН раз на поток + очередь
-    ///    предобработки + ядра распознавания), «Отмена», «PDFIMPORT»;
-    /// 4. Ядра распознавания — шаги 5–6 (создание объектов на NCS_*-слоях +
-    ///    удаление исходных примитивов); автономные команды
-    ///    NCS_PDF_RECOGNIZE_TEXT / NCS_PDF_RECOGNIZE_OBJECTS.
+    ///    checkbox'ы типов, Y/N редакция, предобработка, Y/N блоки/группы и цвет;
+    /// 3. Ветки: «Распознать» (очередь предобработки + ядра 5–7), «Отмена»,
+    ///    «PDFIMPORT»;
+    /// 4. Ядра распознавания: NCS_*-слои (шаги 5–6), блоки/группы (шаг 7);
+    ///    автономные команды NCS_PDF_RECOGNIZE_TEXT/OBJECTS/GROUPS.
     /// </summary>
     public static class PdfRecognizeCommands
     {
@@ -105,6 +104,8 @@ namespace NCadSkill.Commands
                 bool overkill = form.OverkillRequested;
                 bool pedit = form.PeditRequested;
                 bool boundary = form.BoundaryRequested;
+                bool groupsRequested = form.GroupsRequested;
+                bool colorControlRequested = form.ColorControlRequested;
 
                 // 3а. Ветка «PDFIMPORT» — интеграция со встроенным импортом
                 // («Файл -&gt; Импорт PDF...»): вызов встроенной команды.
@@ -158,6 +159,8 @@ namespace NCadSkill.Commands
                 sb.Append(", предобработка=" + (purge ? "PURGE " : "") + (overkill ? "OVERKILL " : "") +
                     (pedit ? "PEDIT " : "") + (boundary ? "BOUNDARY" : "") +
                     (!purge && !overkill && !pedit && !boundary ? "нет" : ""));
+                sb.Append(", блоки/группы=" + (groupsRequested ? "да" : "нет") +
+                    ", контроль цвета=" + (groupsRequested && colorControlRequested ? "да" : "нет"));
                 Diagnostics.Write(sb.ToString());
 
                 // Y/N сохранение редакции до распознавания (видение пользователя).
@@ -300,6 +303,29 @@ namespace NCadSkill.Commands
                     Diagnostics.Write(CommandName + ": типы [размеры/выноски/штриховки/таблицы] не выбраны — ядро шага 6 не выполнялось");
                 }
 
+                // 5c. Группировка шага 7 выполняется ПОСЛЕ переноса распознанных
+                // объектов; ядро исключает их классы и NCS_*-слои из кластеров.
+                // Область окна шага 7 пока не поддерживается — сканируется весь ModelSpace.
+                if (groupsRequested)
+                {
+                    if (areaIsWindow)
+                        Diagnostics.Write(CommandName + ": шаг 7: область окна не поддерживается — используется весь ModelSpace");
+                    var groupsOpts = new RecognizeGroupsCore.Options
+                    {
+                        ColorControl = colorControlRequested,
+                        GridCell = 100.0,
+                        MinCluster = 2,
+                        EnterpriseRules = true
+                    };
+                    var groupsRep = RecognizeGroupsCore.RunGroupRecognition(doc, groupsOpts);
+                    foreach (string line in groupsRep.Lines)
+                        Diagnostics.Write(line);
+                }
+                else
+                {
+                    Diagnostics.Write(CommandName + ": блоки/группы не запрошены — ядро шага 7 не выполнялось");
+                }
+
                 Diagnostics.Write(CommandName + ": OK");
                 doc.Editor.WriteMessage("\n{0}: OK\n", CommandName);
             }
@@ -362,6 +388,36 @@ namespace NCadSkill.Commands
                 rep.TablesCreated, rep.TablesErased, rep.TablesSkipped,
                 rep.LayersCreated, rep.LayersExisted);
             Diagnostics.Write(RecognizeObjectsCore.CommandName + ": OK");
+        }
+
+        /// <summary>
+        /// Автономная команда распознавания блоков/групп (шаг 7): вся область
+        /// ModelSpace; настройки потока задаются через форму распознавания.
+        /// </summary>
+        [CommandMethod(RecognizeGroupsCore.CommandName)]
+        public static void PdfRecognizeGroups()
+        {
+            Diagnostics.Write(RecognizeGroupsCore.CommandName + ": вызов");
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            if (doc == null)
+            {
+                Diagnostics.Write(RecognizeGroupsCore.CommandName + ": нет активного документа");
+                return;
+            }
+
+            try
+            {
+                var rep = RecognizeGroupsCore.RunGroupRecognition(doc, new RecognizeGroupsCore.Options());
+                foreach (string line in rep.Lines)
+                    Diagnostics.Write(line);
+                Diagnostics.Write(RecognizeGroupsCore.CommandName + ": OK");
+                doc.Editor.WriteMessage("\n{0}: OK\n", RecognizeGroupsCore.CommandName);
+            }
+            catch (System.Exception ex)
+            {
+                Diagnostics.Write(RecognizeGroupsCore.CommandName + ": ОШИБКА: " + ex.Message);
+                doc.Editor.WriteMessage("\n{0}: ошибка — {1}\n", RecognizeGroupsCore.CommandName, ex.Message);
+            }
         }
 
         /// <summary>
