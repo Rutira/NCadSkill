@@ -8,15 +8,16 @@ namespace NCadSkill.Forms
     /// <summary>
     /// Модальная форма настроек распознавания PDF (роадмап
     /// pdf-recognition-plan, шаги 4+6): выбор области распознавания, checkbox'ы
-    /// типов объектов со счётчиками найденного, источник встроенного
-    /// распознавания SHX (открытый пункт №5 — имя команды уточняется),
-    /// Y/N-сохранение редакции до распознавания, кнопка вызова встроенного
-    /// импорта PDFIMPORT («Файл -&gt; Импорт PDF...») и опции предобработки
-    /// PURGE/OVERKILL (шаг 5) + PEDIT/BOUNDARY (шаг 6 — «замкните контуры
-    /// деталей», дополнение видения сессии 7).
+    /// типов объектов со счётчиками найденного, источник распознавания SHX
+    /// (открытый пункт №5 — имя команды уточняется; контрол отключён
+    /// Enabled=false до реализации), Y/N-сохранение редакции до распознавания,
+    /// кнопка вызова встроенного импорта PDFIMPORT («Файл -&gt; Импорт PDF...»)
+    /// и опции предобработки PURGE/OVERKILL (шаг 5) + PEDIT/BOUNDARY (шаг 6).
     /// Форма «глупая»: только сбор настроек; журналирование и действия —
     /// на стороне команды (Commands/PdfRecognizeCommands.cs).
-    /// Раскладка сессии 10: 560x504 (кнопки client y=461 — якоря протоколов).
+    /// Раскладка сессии 12: 560x427 (правки владельца: обрезанные надписи
+    /// уложены в габариты, избыточные пояснительные подписи убраны с формы,
+    /// кнопки client y=389 — якоря протоколов 12/320/432).
     /// </summary>
     public class RecognizeSettingsForm : Form
     {
@@ -93,11 +94,14 @@ namespace NCadSkill.Forms
         /// <summary>
         /// Конструктор формы настроек.
         /// </summary>
-        /// <param name="documentName">Имя активного чертежа (для заголовка).</param>
+        /// <param name="documentName">Имя активного чертежа; в заголовок НЕ
+        /// выводится (полный путь не помещается в габарит окна — правка
+        /// владельца сессии 12), параметр сохранён для совместимости вызовов.</param>
         /// <param name="counts">Счётчики найденного по типам (ключи: texts,
         /// dims, leaders, hatches, tables) — результат подсчёта ModelSpace.</param>
         /// <param name="shxCommandDisplay">Отображаемое имя встроенной команды
-        /// распознавания SHX («уточняется», пока открытый пункт №5 не закрыт).</param>
+        /// распознавания SHX; на форме НЕ выводится (избыточная подпись убрана
+        /// по правке владельца сессии 12), параметр сохранён для совместимости.</param>
         public RecognizeSettingsForm(string documentName, Dictionary<string, int> counts,
             string shxCommandDisplay)
         {
@@ -105,15 +109,16 @@ namespace NCadSkill.Forms
                 counts = new Dictionary<string, int>();
             string cnt(string key) => counts.TryGetValue(key, out int v) ? v.ToString() : "?";
 
-            // Заголовок с ASCII-маркой TitleMark — опора headless-пробы окна.
-            Text = "Настройки распознавания PDF (" + TitleMark + ") — " +
-                (string.IsNullOrEmpty(documentName) ? "(без имени)" : documentName);
+            // Заголовок с ASCII-маркой TitleMark — опора headless-пробы окна;
+            // путь документа из заголовка убран (не помещался — красная пометка
+            // «1» владельца, сессия 12).
+            Text = "Настройки распознавания PDF (" + TitleMark + ")";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;
             MinimizeBox = false;
             MaximizeBox = false;
             ShowInTaskbar = true; // видимое top-level окно — условие EnumWindows-пробы
-            ClientSize = new Size(560, 504); // сессия 10: +24 px (ряд ПEDIT/BOUNDARY)
+            ClientSize = new Size(560, 427); // сессия 12: компактная раскладка без избыточных подписей
 
             var lblTitle = new Label
             {
@@ -121,7 +126,7 @@ namespace NCadSkill.Forms
                 Top = 9,
                 Width = 536,
                 Height = 18,
-                Text = "Распознавание PDF — настройка перед распознаванием (шаги 4–6 роадмапа)"
+                Text = "Распознавание PDF"
                 // Шрифт без Bold: CA1416 (Font — только Windows) при net6.0-windows.
             };
             Controls.Add(lblTitle);
@@ -150,7 +155,9 @@ namespace NCadSkill.Forms
                 Top = 22,
                 Width = 250,
                 Height = 22,
-                Text = "Окно выбора (два угла в командной строке)"
+                // Короткий текст: полный «(два угла в командной строке)» не
+                // помещался в 250 px (красная пометка «1», сессия 12).
+                Text = "Окно выбора (два угла)"
             };
             grpArea.Controls.Add(rbAllSpace);
             grpArea.Controls.Add(rbWindowArea);
@@ -162,7 +169,7 @@ namespace NCadSkill.Forms
                 Left = 12,
                 Top = 101,
                 Width = 536,
-                Height = 130,
+                Height = 100,
                 Text = "Типы объектов — счётчики найдено в ModelSpace"
             };
             chkTexts = new CheckBox
@@ -210,50 +217,35 @@ namespace NCadSkill.Forms
                 Text = "Таблицы (Table) — найдено: " + cnt("tables"),
                 Checked = true
             };
-            var lblTypesHint = new Label
-            {
-                Left = 14,
-                Top = 96,
-                Width = 516,
-                Height = 18,
-                Text = "Счётчики — оценка ModelSpace; ядра распознавания: шаг 5 (надписи) + шаг 6 (остальные типы)."
-            };
             grpTypes.Controls.Add(chkTexts);
             grpTypes.Controls.Add(chkDims);
             grpTypes.Controls.Add(chkLeaders);
             grpTypes.Controls.Add(chkHatches);
             grpTypes.Controls.Add(chkTables);
-            grpTypes.Controls.Add(lblTypesHint);
             Controls.Add(grpTypes);
 
             // --- Группа «Источник распознавания текста» (SHX, сессия 7) ---
+            // Функция не реализована (открытый пункт №5 — имя команды):
+            // контрол отключён Enabled=false (правка владельца сессии 12);
+            // избыточные пояснительные подписи убраны с формы.
             var grpSource = new GroupBox
             {
                 Left = 12,
-                Top = 237,
+                Top = 207,
                 Width = 536,
-                Height = 66,
+                Height = 44,
                 Text = "Источник распознавания текста"
             };
             chkShxSource = new CheckBox
             {
                 Left = 14,
-                Top = 20,
+                Top = 16,
                 Width = 516,
                 Height = 22,
-                Text = "Встроенная «Распознать текст SHX» (ядро шага 5; имя команды — открытый пункт №5)"
-            };
-            var lblShxCommand = new Label
-            {
-                Left = 14,
-                Top = 44,
-                Width = 516,
-                Height = 18,
-                Text = "Команда встроенного распознавания: " +
-                    (string.IsNullOrEmpty(shxCommandDisplay) ? "уточняется" : shxCommandDisplay)
+                Text = "Распознать текст SHX",
+                Enabled = false
             };
             grpSource.Controls.Add(chkShxSource);
-            grpSource.Controls.Add(lblShxCommand);
             Controls.Add(grpSource);
 
             // --- Группа «Предобработка (опции потока)» (дополнение видения сессии 7;
@@ -261,9 +253,9 @@ namespace NCadSkill.Forms
             var grpPre = new GroupBox
             {
                 Left = 12,
-                Top = 309,
+                Top = 257,
                 Width = 536,
-                Height = 90, // сессия 10: +24 px (второй ряд опций)
+                Height = 70,
                 Text = "Предобработка (опции потока распознавания)"
             };
             chkPurge = new CheckBox
@@ -298,26 +290,17 @@ namespace NCadSkill.Forms
                 Height = 22,
                 Text = "КОНТУР (BOUNDARY)"
             };
-            var lblPreHint = new Label
-            {
-                Left = 14,
-                Top = 68,
-                Width = 516,
-                Height = 18,
-                Text = "Встроенные команды ставятся в очередь после распознавания (цепочка: PURGE -> OVERKILL -> PEDIT -> BOUNDARY)."
-            };
             grpPre.Controls.Add(chkPurge);
             grpPre.Controls.Add(chkOverkill);
             grpPre.Controls.Add(chkPedit);
             grpPre.Controls.Add(chkBoundary);
-            grpPre.Controls.Add(lblPreHint);
             Controls.Add(grpPre);
 
             // --- Группа «Перед распознаванием» (Y/N сохранение редакции) ---
             var grpSave = new GroupBox
             {
                 Left = 12,
-                Top = 405, // сессия 10: сдвиг +24 px
+                Top = 333,
                 Width = 536,
                 Height = 48,
                 Text = "Перед распознаванием"
@@ -335,20 +318,23 @@ namespace NCadSkill.Forms
             Controls.Add(grpSave);
 
             // --- Кнопки: встроенный импорт / отмена / распознать ---
+            // Текст кнопки импорта = только ASCII-марка (пояснение
+            // «(встроенный импорт)» убрано: не помещалось/избыточно — правка
+            // владельца сессии 12).
             btnPdfImport = new Button
             {
                 Left = 12,
-                Top = 461, // сессия 10: сдвиг +24 px (якорь протоколов: client 12,461)
+                Top = 389, // сессия 12: якорь протоколов client 12,389
                 Width = 190,
                 Height = 30,
-                Text = PdfImportButtonMark + " (встроенный импорт)"
+                Text = PdfImportButtonMark
             };
             btnPdfImport.Click += (s, e) => { PdfImportRequested = true; Close(); };
 
             btnCancel = new Button
             {
                 Left = 320,
-                Top = 461, // сессия 10: сдвиг +24 px (якорь протоколов: client 320,461)
+                Top = 389, // сессия 12: якорь протоколов client 320,389
                 Width = 100,
                 Height = 30,
                 Text = CancelButtonText
@@ -358,7 +344,7 @@ namespace NCadSkill.Forms
             btnRecognize = new Button
             {
                 Left = 432,
-                Top = 461, // сессия 10: сдвиг +24 px (якорь протоколов: client 432,461)
+                Top = 389, // сессия 12: якорь протоколов client 432,389
                 Width = 116,
                 Height = 30,
                 Text = RecognizeButtonText
