@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows.Forms;
 using HostMgd.ApplicationServices;
 using Teigha.DatabaseServices;
+using Teigha.Geometry; // Point3d (окно выбора — угры GetCorner)
 using Teigha.Runtime;
 using NCadSkill.Forms;
 using Application = HostMgd.ApplicationServices.Application; // разрешение конфликтов
@@ -11,17 +12,20 @@ using Application = HostMgd.ApplicationServices.Application; // разрешен
 namespace NCadSkill.Commands
 {
     /// <summary>
-    /// Шаг 4 роадмапа pdf-recognition-plan: NCS_PDF_RECOGNIZE_DLG — скелет
-    /// модальной WinForms-формы настроек распознавания + интеграция со
-    /// встроенным импортом PDF («Файл -&gt; Импорт PDF...» = PDFIMPORT).
-    /// Поток команды:
+    /// Шаги 4+6 роадмапа pdf-recognition-plan: NCS_PDF_RECOGNIZE_DLG — модальная
+    /// WinForms-форма настроек распознавания + интеграция со встроенным импортом
+    /// PDF («Файл -&gt; Импорт PDF...» = PDFIMPORT) + ядра распознавания:
+    /// шаг 5 (надписи — RecognizeTextCore) и шаг 6 (размеры/выноски/штриховки/
+    /// таблицы — RecognizeObjectsCore). Поток команды:
     /// 1. Подсчёт найденного по типам объектов (ModelSpace, только чтение);
     /// 2. Модальная форма настроек (Forms/RecognizeSettingsForm): область,
-    ///    checkbox'ы типов, счётчики, источник SHX, Y/N сохранение редакции;
-    /// 3. Ветки: «Распознать» (OK — сохранение редакции при Y + скелет-лог),
-    ///    «Отмена», «PDFIMPORT» (вызов встроенного импорта);
-    /// 4. Ядро распознавания — шаги 5–7 роадмапа (в скелете примитивы не
-    ///    изменяются — нулевой риск для чертежа).
+    ///    checkbox'ы типов, счётчики, источник SHX, Y/N сохранение редакции,
+    ///    предобработка PURGE/OVERKILL/PEDIT/BOUNDARY;
+    /// 3. Ветки: «Распознать» (OK — окно выбора ОДИН раз на поток + очередь
+    ///    предобработки + ядра распознавания), «Отмена», «PDFIMPORT»;
+    /// 4. Ядра распознавания — шаги 5–6 (создание объектов на NCS_*-слоях +
+    ///    удаление исходных примитивов); автономные команды
+    ///    NCS_PDF_RECOGNIZE_TEXT / NCS_PDF_RECOGNIZE_OBJECTS.
     /// </summary>
     public static class PdfRecognizeCommands
     {
@@ -41,7 +45,7 @@ namespace NCadSkill.Commands
 
         /// <summary>
         /// Открывает модальную форму настроек распознавания PDF и выполняет
-        /// выбранный пользователем сценарий (скелет шага 4 роадмапа).
+        /// выбранный пользователем сценарий (шаги 4–6 роадмапа).
         /// </summary>
         [CommandMethod(CommandName)]
         public static void PdfRecognizeDlg()
@@ -99,6 +103,8 @@ namespace NCadSkill.Commands
                 bool saveRevision = form.SaveRevisionChecked;
                 bool purge = form.PurgeRequested;
                 bool overkill = form.OverkillRequested;
+                bool pedit = form.PeditRequested;
+                bool boundary = form.BoundaryRequested;
 
                 // 3а. Ветка «PDFIMPORT» — интеграция со встроенным импортом
                 // («Файл -&gt; Импорт PDF...»): вызов встроенной команды.
@@ -133,11 +139,10 @@ namespace NCadSkill.Commands
                     return;
                 }
 
-                // 4. Ветка «Распознать»: настройки + Y/N сохранение редакции
-                // + скелет-лог (ядро распознавания — шаги 5–7 роадмапа).
+                // 4. Ветка «Распознать»: настройки + Y/N сохранение редакции.
                 var sb = new StringBuilder();
                 sb.Append(CommandName + ": настройки: область=" +
-                    (areaIsWindow ? "окно выбора (плейсхолдер шага 5)" : "весь чертёж (ModelSpace)"));
+                    (areaIsWindow ? "окно выбора (угры запрашиваются ОДИН раз на поток — шаг 6)" : "весь чертёж (ModelSpace)"));
                 var types = new List<string>();
                 if (texts) types.Add("надписи(" + counts["texts"] + ")");
                 if (dims) types.Add("размеры(" + counts["dims"] + ")");
@@ -150,10 +155,10 @@ namespace NCadSkill.Commands
                         ? "да, команда=уточняется"
                         : "да, команда=" + ShxRecognizeCommandName)
                     : "нет"));
+                sb.Append(", предобработка=" + (purge ? "PURGE " : "") + (overkill ? "OVERKILL " : "") +
+                    (pedit ? "PEDIT " : "") + (boundary ? "BOUNDARY" : "") +
+                    (!purge && !overkill && !pedit && !boundary ? "нет" : ""));
                 Diagnostics.Write(sb.ToString());
-
-                if (areaIsWindow)
-                    Diagnostics.Write(CommandName + ": окно выбора — два угла запрашиваются ядром распознавания (шаг 5)");
 
                 // Y/N сохранение редакции до распознавания (видение пользователя).
                 if (saveRevision)
@@ -173,14 +178,72 @@ namespace NCadSkill.Commands
                     Diagnostics.Write(CommandName + ": редакция: пользователь выбрал НЕ сохранять (N)");
                 }
 
+                // 4b. Область «окно выбора»: угры запрашиваются ОДИН раз на уровне
+                // команды для всего потока распознавания (шаг 6: ядра шага 5 и 6
+                // получают пресет — без повторных приглашений углов). ESC = отмена.
+                double wMinX = double.MinValue, wMinY = double.MinValue;
+                double wMaxX = double.MaxValue, wMaxY = double.MaxValue;
+                if (areaIsWindow)
+                {
+                    string msg1 = "NCS: угол 1 области распознавания (ESC - отмена распознавания)";
+                    string msg2 = "NCS: угол 2 области распознавания";
+                    var r1 = doc.Editor.GetCorner(msg1, Point3d.Origin);
+                    if (r1.Status.ToString() != "OK")
+                    {
+                        Diagnostics.Write(CommandName + ": окно выбора — угол 1 не задан (ESC) — распознавание отменено, примитивы не изменялись");
+                        doc.Editor.WriteMessage("\n{0}: распознавание отменено (окно выбора не задано)\n", CommandName);
+                        Diagnostics.Write(CommandName + ": OK (отмена)");
+                        return;
+                    }
+                    var r2 = doc.Editor.GetCorner(msg2, r1.Value);
+                    if (r2.Status.ToString() != "OK")
+                    {
+                        Diagnostics.Write(CommandName + ": окно выбора — угол 2 не задан (ESC) — распознавание отменено, примитивы не изменялись");
+                        doc.Editor.WriteMessage("\n{0}: распознавание отменено (окно выбора не задано)\n", CommandName);
+                        Diagnostics.Write(CommandName + ": OK (отмена)");
+                        return;
+                    }
+                    wMinX = Math.Min(r1.Value.X, r2.Value.X);
+                    wMaxX = Math.Max(r1.Value.X, r2.Value.X);
+                    wMinY = Math.Min(r1.Value.Y, r2.Value.Y);
+                    wMaxY = Math.Max(r1.Value.Y, r2.Value.Y);
+                    Diagnostics.Write(CommandName + ": окно выбора задано один раз для потока распознавания [" +
+                        wMinX + "," + wMinY + ".." + wMaxX + "," + wMaxY + "]");
+                }
+
+                // 4c. Предобработка (опции потока распознавания): ЕДИНАЯ точка
+                // постановки в очередь для всего потока (цепочка по дополнению
+                // видения сессии 7: PURGE -> OVERKILL -> PEDIT -> BOUNDARY;
+                // PEDIT/BOUNDARY — шаг 6). Встроенные команды выполняются после
+                // завершения текущей команды (очередь SendStringToExecute — скилл §8).
+                var preOpts = new RecognizeObjectsCore.Options
+                {
+                    Purge = purge,
+                    Overkill = overkill,
+                    Pedit = pedit,
+                    Boundary = boundary
+                };
+                if (preOpts.Purge || preOpts.Overkill || preOpts.Pedit || preOpts.Boundary)
+                {
+                    var preRep = new RecognizeObjectsCore.Report();
+                    RecognizeObjectsCore.QueuePreprocessing(doc, preOpts, preRep);
+                    foreach (string line in preRep.Lines)
+                        Diagnostics.Write(line);
+                }
+
                 // 5. Ядро распознавания надписей (шаг 5 роадмапа).
+                // Purge/Overkill НЕ передаются: предобработка поставлена в очередь
+                // на уровне потока (4c) — без дублирования вызовов.
                 if (texts)
                 {
                     var coreOpts = new RecognizeTextCore.Options
                     {
                         WindowArea = areaIsWindow,
-                        Purge = purge,
-                        Overkill = overkill,
+                        UsePresetWindow = areaIsWindow,
+                        PresetMinX = wMinX,
+                        PresetMinY = wMinY,
+                        PresetMaxX = wMaxX,
+                        PresetMaxY = wMaxY,
                         ShxSource = shx
                     };
                     var coreRep = RecognizeTextCore.RunTextRecognition(doc, coreOpts);
@@ -199,13 +262,43 @@ namespace NCadSkill.Commands
                     Diagnostics.Write(CommandName + ": тип «надписи» не выбран — ядро распознавания не выполнялось");
                 }
 
-                var otherTypes = new List<string>();
-                if (dims) otherTypes.Add("размеры");
-                if (leaders) otherTypes.Add("выноски");
-                if (hatches) otherTypes.Add("штриховки");
-                if (tables) otherTypes.Add("таблицы");
-                if (otherTypes.Count > 0)
-                    Diagnostics.Write(CommandName + ": типы [" + string.Join(",", otherTypes.ToArray()) + "] — шаг 6 роадмапа (не реализовано)");
+                // 5b. Ядро распознавания остальных типов (шаг 6 роадмапа):
+                // размеры/выноски/штриховки/таблицы -> NCS_РАЗМЕРЫ/NCS_Выноски/
+                // NCS_Таблицы/NCS_Штриховки (deep clone + удаление исходных).
+                if (dims || leaders || hatches || tables)
+                {
+                    var objOpts = new RecognizeObjectsCore.Options
+                    {
+                        WindowArea = areaIsWindow,
+                        UsePresetWindow = areaIsWindow,
+                        PresetMinX = wMinX,
+                        PresetMinY = wMinY,
+                        PresetMaxX = wMaxX,
+                        PresetMaxY = wMaxY,
+                        Dims = dims,
+                        Leaders = leaders,
+                        Hatches = hatches,
+                        Tables = tables
+                    };
+                    var objRep = RecognizeObjectsCore.RunObjectRecognition(doc, objOpts);
+                    foreach (string line in objRep.Lines)
+                        Diagnostics.Write(line);
+                    doc.Editor.WriteMessage(
+                        "\n{0}: распознано объектов: размеры создано={1}, удалено={2}, пропущено={3}; " +
+                        "выноски создано={4}, удалено={5}, пропущено={6}; штриховки создано={7}, удалено={8}, пропущено={9}; " +
+                        "таблицы создано={10}, удалено={11}, пропущено={12}; слоёв создано={13}, уже={14}\n",
+                        CommandName, objRep.DimsCreated, objRep.DimsErased, objRep.DimsSkipped,
+                        objRep.LeadersCreated, objRep.LeadersErased, objRep.LeadersSkipped,
+                        objRep.HatchesCreated, objRep.HatchesErased, objRep.HatchesSkipped,
+                        objRep.TablesCreated, objRep.TablesErased, objRep.TablesSkipped,
+                        objRep.LayersCreated, objRep.LayersExisted);
+                    if (objRep.WindowAborted)
+                        Diagnostics.Write(CommandName + ": распознавание объектов отменено (окно выбора не задано)");
+                }
+                else
+                {
+                    Diagnostics.Write(CommandName + ": типы [размеры/выноски/штриховки/таблицы] не выбраны — ядро шага 6 не выполнялось");
+                }
 
                 Diagnostics.Write(CommandName + ": OK");
                 doc.Editor.WriteMessage("\n{0}: OK\n", CommandName);
@@ -237,6 +330,38 @@ namespace NCadSkill.Commands
                 RecognizeTextCore.CommandName, rep.TextsCreated, rep.TextsErased, rep.TextsSkippedOnLayer,
                 rep.LayersCreated, rep.LayersExisted, rep.TextLikePrimitives, rep.TextLikeZones);
             Diagnostics.Write(RecognizeTextCore.CommandName + ": OK");
+        }
+
+        /// <summary>
+        /// Автономная команда ядра распознавания остальных типов объектов
+        /// (шаг 6 роадмапа): вся область ModelSpace, все четыре типа
+        /// (размеры/выноски/штриховки/таблицы), без предобработки — для
+        /// headless-проверок и прямого вызова; настройки потока распознавания —
+        /// через NCS_PDF_RECOGNIZE_DLG (форма шага 4).
+        /// </summary>
+        [CommandMethod(RecognizeObjectsCore.CommandName)]
+        public static void PdfRecognizeObjects()
+        {
+            Diagnostics.Write(RecognizeObjectsCore.CommandName + ": вызов");
+            var doc = Application.DocumentManager.MdiActiveDocument;
+            if (doc == null)
+            {
+                Diagnostics.Write(RecognizeObjectsCore.CommandName + ": нет активного документа");
+                return; // поведение-охранник: без документа команда молча выходит
+            }
+            var rep = RecognizeObjectsCore.RunObjectRecognition(doc, new RecognizeObjectsCore.Options());
+            foreach (string line in rep.Lines)
+                Diagnostics.Write(line);
+            doc.Editor.WriteMessage(
+                "\n{0}: распознано объектов: размеры создано={1}, удалено={2}, пропущено={3}; " +
+                "выноски создано={4}, удалено={5}, пропущено={6}; штриховки создано={7}, удалено={8}, пропущено={9}; " +
+                "таблицы создано={10}, удалено={11}, пропущено={12}; слоёв создано={13}, уже={14}\n",
+                RecognizeObjectsCore.CommandName, rep.DimsCreated, rep.DimsErased, rep.DimsSkipped,
+                rep.LeadersCreated, rep.LeadersErased, rep.LeadersSkipped,
+                rep.HatchesCreated, rep.HatchesErased, rep.HatchesSkipped,
+                rep.TablesCreated, rep.TablesErased, rep.TablesSkipped,
+                rep.LayersCreated, rep.LayersExisted);
+            Diagnostics.Write(RecognizeObjectsCore.CommandName + ": OK");
         }
 
         /// <summary>

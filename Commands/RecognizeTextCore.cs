@@ -58,6 +58,15 @@ namespace NCadSkill.Commands
             /// <summary>Область = окно выбора (два угла в командной строке).</summary>
             public bool WindowArea;
 
+            /// <summary>Окно задано извне (пресет команды — шаг 6: угры запрашиваются
+            /// ОДИН раз на уровне команды для всего потока распознавания; без
+            /// повторных приглашений при запуске нескольких ядер).</summary>
+            public bool UsePresetWindow;
+            public double PresetMinX;
+            public double PresetMinY;
+            public double PresetMaxX;
+            public double PresetMaxY;
+
             /// <summary>Предобработка: ОЧИСТИТЬ (PURGE) перед распознаванием.</summary>
             public bool Purge;
 
@@ -137,7 +146,19 @@ namespace NCadSkill.Commands
             double minX = double.MinValue, minY = double.MinValue;
             double maxX = double.MaxValue, maxY = double.MaxValue;
             bool hasWindow = false;
-            if (opt.WindowArea)
+            if (opt.WindowArea && opt.UsePresetWindow)
+            {
+                // Шаг 6: окно задано пресетом на уровне команды (единый поток
+                // распознавания надписей + остальных типов — без повторных
+                // приглашений углов).
+                minX = opt.PresetMinX;
+                minY = opt.PresetMinY;
+                maxX = opt.PresetMaxX;
+                maxY = opt.PresetMaxY;
+                hasWindow = true;
+                rep.Add(CommandName + ": область = заданное окно [" + minX + "," + minY + ".." + maxX + "," + maxY + "]");
+            }
+            if (opt.WindowArea && !opt.UsePresetWindow)
             {
                 // GetCorner: сигнатура по докам ncNET_ref — (ref string, Point3d) ->
                 // PromptPointResult; «ref» у строки — как в VB-доках (артефакт
