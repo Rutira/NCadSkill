@@ -100,6 +100,7 @@ namespace NCadSkill.Commands
                 transaction.Commit();
             }
             totals.Grouping = VectorEntityCandidateGrouper.Group(totals.Geometry, 5.0);
+            totals.TextClassification = VectorCandidateTextRecognizer.Diagnose(totals.Grouping);
             return totals;
         }
 
@@ -141,6 +142,7 @@ namespace NCadSkill.Commands
             public int SmallCandidates;
             public readonly List<VectorEntityGeometry> Geometry = new List<VectorEntityGeometry>();
             public VectorEntityGroupingResult? Grouping;
+            public VectorCandidateClassificationSummary? TextClassification;
             public readonly Dictionary<string, int> ByType = new Dictionary<string, int>(StringComparer.Ordinal);
 
             public string ToSummary()
@@ -166,6 +168,7 @@ namespace NCadSkill.Commands
                 }
                 string scaleText = grouping.EstimatedScale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
                 string gapText = grouping.JoinGap.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                VectorCandidateClassificationSummary textClassification = TextClassification ?? new VectorCandidateClassificationSummary();
                 return "entities=" + EntitiesVisited + ", types=" + string.Join(";", typeCounts.ToArray()) +
                     ", extracted=" + EntitiesExtracted + ", paths=" + Paths + ", hatchLoops=" + HatchLoopsExtracted +
                     ", masks=" + Masks + ", inkPixels=" + InkPixels + ", bbox<=2=" + BboxMax2 +
@@ -177,7 +180,7 @@ namespace NCadSkill.Commands
                     ", groups9to16=" + groups9To16 + ", groupsOver16=" + groupsOver16 +
                     ", largestGroup=" + grouping.LargestComponent + ", skippedGroupEntities=" + grouping.SkippedEntities +
                     ", unsupported=" + Unsupported + ", empty=" + ExtractionEmpty + ", extractionErrors=" + ExtractionErrors +
-                    ", extentsUnavailable=" + ExtentsUnavailable;
+                    ", extentsUnavailable=" + ExtentsUnavailable + ", " + textClassification.ToSummary();
             }
         }
     }
