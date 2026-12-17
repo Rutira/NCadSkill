@@ -91,6 +91,45 @@ namespace NCadSkill.Commands
             _pixels[y, x] = true;
             _inkCount++;
         }
+
+        /// <summary>
+        /// Morphological dilation with a square structuring element of radius r: every ink
+        /// pixel gains all neighbours within r. Used before column-projection segmentation
+        /// (s17 fix for the s16 structural defect: 1-px raster strokes leave blank gaps of
+        /// up to ~4 px between adjacent cell columns, tearing one glyph into several runs;
+        /// dilation by r bridges gaps of up to 2r px). Full closing (dilate+erode) was
+        /// rejected empirically: erosion re-opens the gaps because the strokes are 1 px wide.
+        /// Classification still samples the original mask; out-of-range pixels are ignored.
+        /// Returns a new mask; the source is not modified.
+        /// </summary>
+        internal VectorMask MorphDilate(int radius)
+        {
+            if (radius <= 0) return this;
+            var dilated = new VectorMask(Width, Height, _minX, _minY, _scale, _offsetX, _offsetBottom);
+            for (int y = 0; y < Height; y++)
+            {
+                for (int x = 0; x < Width; x++)
+                {
+                    if (!_pixels[y, x]) continue;
+                    for (int dy = -radius; dy <= radius; dy++)
+                    {
+                        int ny = y + dy;
+                        if (ny < 0 || ny >= Height) continue;
+                        for (int dx = -radius; dx <= radius; dx++)
+                        {
+                            int nx = x + dx;
+                            if (nx >= 0 && nx < Width) dilated._pixels[ny, nx] = true;
+                        }
+                    }
+                }
+            }
+            int inkCount = 0;
+            for (int y = 0; y < Height; y++)
+                for (int x = 0; x < Width; x++)
+                    if (dilated._pixels[y, x]) inkCount++;
+            dilated._inkCount = inkCount;
+            return dilated;
+        }
     }
 
     /// <summary>

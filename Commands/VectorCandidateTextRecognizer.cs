@@ -58,10 +58,19 @@ namespace NCadSkill.Commands
     internal static class VectorCandidateTextRecognizer
     {
         private const int MaxComponentEntities = 16;
-        private const double MaxComponentDimension = 5.0;
         private const double MinComponentHeight = 0.05;
         private const double MinAspectRatio = 0.04;
-        private const double MaxAspectRatio = 4.0;
+
+        // s17 gate calibration (data: agents/verify-s17-*.md, tmp/s17-harness/calib.txt):
+        // MaxComponentDimension 5.0 skipped every multi-glyph word (A1=6.0 world units at
+        // baseScale; the real Diagnose path sees the same gate, so real P&ID tags were never
+        // recognized). 25.0 covers the widest corpus word (scale120-P101 = 16.8) with margin;
+        // side effect: an 8x6 toy frame now reaches the classifier and aliases to 'D' at 5x7
+        // (known limitation, same d/m as golden boundary - not threshold-separable).
+        // MaxAspectRatio 4.0 unchanged: word P101 aspect = 3.5 < 4; gate boundaries P-101
+        // (4.67) and "A1 12" (4.92) still correctly skipped.
+        internal static double MaxComponentDimension = 25.0;
+        internal static double MaxAspectRatio = 4.0;
 
         public static VectorCandidateClassificationSummary Diagnose(VectorEntityGroupingResult grouping)
         {

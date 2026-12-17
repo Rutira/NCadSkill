@@ -6,14 +6,16 @@ namespace NCadSkill.Commands
     internal sealed class VectorGlyphMatch
     {
         public readonly char Symbol;
+        public readonly char SecondSymbol;
         public readonly double Distance;
         public readonly double Confidence;
         public readonly double Margin;
         public readonly bool Accepted;
 
-        public VectorGlyphMatch(char symbol, double distance, double margin, bool accepted)
+        public VectorGlyphMatch(char symbol, char secondSymbol, double distance, double margin, bool accepted)
         {
             Symbol = symbol;
+            SecondSymbol = secondSymbol;
             Distance = distance;
             Confidence = 1.0 - distance;
             Margin = margin;
@@ -30,8 +32,13 @@ namespace NCadSkill.Commands
         private const int GridWidth = 5;
         private const int GridHeight = 7;
         private const int MinimumInkPixels = 5;
-        private const double MaximumDistance = 0.18;
-        private const double MinimumMargin = 0.03;
+        // s17 gate calibration (data: agents/verify-s17-*.md): golden runs max distance
+        // 0.057; the synthetic FPs circle/ellipse/cross sit at 0.086..0.171, so 0.08 kills
+        // all three while keeping every golden. Trade-off: real degraded glyphs with
+        // distance > 0.08 are rejected (precision-first; diagnostics-only stage).
+        // MinimumMargin 0.03 unchanged (FP margins overlap golden margins - not separable).
+        internal static double MaximumDistance = 0.08;
+        internal static double MinimumMargin = 0.03;
 
         private sealed class GlyphPrototype
         {
@@ -93,10 +100,11 @@ namespace NCadSkill.Commands
             if (rightExclusive < 0 || rightExclusive > mask.Width) rightExclusive = mask.Width;
             left = Math.Max(0, left);
             if (rightExclusive <= left || mask.InkCount < MinimumInkPixels)
-                return new VectorGlyphMatch('?', 1.0, 0.0, false);
+                return new VectorGlyphMatch('?', '?', 1.0, 0.0, false);
 
             bool[,] sample = Downsample(mask, left, rightExclusive);
             char bestSymbol = '?';
+            char secondSymbol = '?';
             double bestDistance = double.PositiveInfinity;
             double secondDistance = double.PositiveInfinity;
             foreach (KeyValuePair<char, bool[,]> prototype in PrototypeGrids)
@@ -105,17 +113,19 @@ namespace NCadSkill.Commands
                 if (distance < bestDistance)
                 {
                     secondDistance = bestDistance;
+                    secondSymbol = bestSymbol;
                     bestDistance = distance;
                     bestSymbol = prototype.Key;
                 }
                 else if (distance < secondDistance)
                 {
                     secondDistance = distance;
+                    secondSymbol = prototype.Key;
                 }
             }
             double margin = secondDistance - bestDistance;
             bool accepted = bestDistance <= MaximumDistance && margin >= MinimumMargin;
-            return new VectorGlyphMatch(bestSymbol, bestDistance, margin, accepted);
+            return new VectorGlyphMatch(bestSymbol, secondSymbol, bestDistance, margin, accepted);
         }
 
         public static bool RunSyntheticFixtures(out string result)

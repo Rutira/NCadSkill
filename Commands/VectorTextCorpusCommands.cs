@@ -18,6 +18,10 @@ namespace NCadSkill.Commands
         public bool IsGolden;
         public bool IsGateBoundary;
         public bool Exact;
+        /// <summary>Per-run classifier detail (best/second symbol, distance, margin) for DETAIL marker.</summary>
+        public string RunDetail = string.Empty;
+        /// <summary>Full word match (diagnostics only; null when the component was gate-skipped).</summary>
+        public VectorGlyphWordMatch? Match;
     }
 
     /// <summary>In-memory controlled golden/negative corpus; never reads or changes a drawing.</summary>
@@ -33,6 +37,7 @@ namespace NCadSkill.Commands
             int negativeTotal = 0, negativeFp = 0, negativeSkip = 0, negativeEmpty = 0, negativeRejected = 0;
             var failed = new List<VectorCorpusFixtureResult>();
             var boundaryResults = new List<VectorCorpusFixtureResult>();
+            var negativeFpResults = new List<VectorCorpusFixtureResult>();
             foreach (VectorCorpusFixtureResult result in results)
             {
                 if (result.IsGateBoundary)
@@ -51,7 +56,11 @@ namespace NCadSkill.Commands
                 else
                 {
                     negativeTotal++;
-                    if (result.Outcome == "accepted") negativeFp++;
+                    if (result.Outcome == "accepted")
+                    {
+                        negativeFp++;
+                        negativeFpResults.Add(result);
+                    }
                     else if (result.Outcome == "skipped-shape") negativeSkip++;
                     else if (result.Outcome == "empty") negativeEmpty++;
                     else negativeRejected++;
@@ -83,6 +92,17 @@ namespace NCadSkill.Commands
             foreach (VectorCorpusFixtureResult item in boundaryResults)
                 detail.Append("; gateBoundaryFail=").Append(item.Name).Append("[expected=skipped-shape,actual=")
                     .Append(item.Outcome).Append(",recognized=").Append(item.Recognized).Append("]");
+            if (negativeFpResults.Count > 0)
+            {
+                detail.Append("; negFPDetail=");
+                for (int i = 0; i < negativeFpResults.Count; i++)
+                {
+                    if (i > 0) detail.Append('|');
+                    VectorCorpusFixtureResult item = negativeFpResults[i];
+                    detail.Append(item.Name).Append('[').Append(item.Recognized).Append(',')
+                        .Append(item.Confidence.ToString("0.000", CultureInfo.InvariantCulture)).Append(']');
+                }
+            }
             if (failed.Count > 0)
             {
                 detail.Append("; failures=");
@@ -92,7 +112,10 @@ namespace NCadSkill.Commands
                     if (i > 0) detail.Append('|');
                     VectorCorpusFixtureResult item = failed[i];
                     detail.Append(item.Name).Append('[').Append(item.Expected).Append('>').Append(item.Recognized)
-                        .Append(',').Append(item.Outcome).Append(',').Append(item.Confidence.ToString("0.000", CultureInfo.InvariantCulture)).Append(']');
+                        .Append(',').Append(item.Outcome).Append(',').Append(item.Confidence.ToString("0.000", CultureInfo.InvariantCulture));
+                    if (!string.IsNullOrEmpty(item.RunDetail))
+                        detail.Append(';').Append(item.RunDetail);
+                    detail.Append(']');
                 }
             }
             Diagnostics.Write(detail.ToString());
@@ -104,7 +127,12 @@ namespace NCadSkill.Commands
         {
             var results = new List<VectorCorpusFixtureResult>();
             const double baseScale = 2.0 / 3.0;
-            const string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-";
+            // s17: '-' excluded from the golden alphabet (decision, agents/verify-s17-*.md):
+            // the 5x7 hyphen prototype has zero height, so its fixture is degenerate
+            // (aspect = infinity, skipped-shape by construction), and in the real flow '-'
+            // is the most frequent PSEUDO-prediction (horizontal line-art fragments), not a
+            // glyph to recognize. The classifier alphabet still contains '-'.
+            const string alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
             foreach (char symbol in alphabet)
                 AddGolden(results, "glyph-" + symbol, symbol.ToString(), BuildWord(symbol.ToString(), baseScale, false));
 
@@ -173,8 +201,33 @@ namespace NCadSkill.Commands
                 Name = name, Expected = expected, Recognized = match == null ? "" : match.Text,
                 Outcome = outcome, Confidence = match == null ? 0.0 : match.MeanConfidence,
                 IsGolden = golden, IsGateBoundary = gateBoundary,
-                Exact = golden && outcome == "accepted" && match != null && match.Text == expected
+                Exact = golden && outcome == "accepted" && match != null && match.Text == expected,
+                RunDetail = BuildRunDetail(match),
+                Match = match
             };
+        }
+
+        /// <summary>
+        /// DETAIL expansion (s17): per-run best/second symbol, distance and margin for a word
+        /// match; used by the failures section so rejected goldens are diagnosable from the log.
+        /// </summary>
+        private static string BuildRunDetail(VectorGlyphWordMatch? match)
+        {
+            if (match == null || match.RunMatches.Count == 0) return string.Empty;
+            var builder = new StringBuilder("runs=");
+            int limit = Math.Min(8, match.RunMatches.Count);
+            for (int i = 0; i < limit; i++)
+            {
+                if (i > 0) builder.Append('|');
+                VectorGlyphMatch run = match.RunMatches[i];
+                builder.Append("best=").Append(run.Symbol)
+                    .Append(",second=").Append(run.SecondSymbol)
+                    .Append(",d=").Append(run.Distance.ToString("0.000", CultureInfo.InvariantCulture))
+                    .Append(",m=").Append(run.Margin.ToString("0.000", CultureInfo.InvariantCulture))
+                    .Append(run.Accepted ? ",acc" : ",rej");
+            }
+            if (match.RunMatches.Count > limit) builder.Append("|...");
+            return builder.ToString();
         }
 
         private static List<VectorPath2d> BuildWord(string text, double scale, bool jitter)
