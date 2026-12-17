@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "sourceDwg": "example/test/pidTubeLineLayers_Example01.dwg",
-  "derivedDwg": "example/test/pidTubeLineLayers_Example01_NCadSkill.dwg",
+  "sourceDwg": "example/pidTubeLineLayers_Example01.dwg",
+  "derivedDwg": "example/pidTubeLineLayers_Example01_NCadSkill.dwg",
   "sourceSha256": "605322CBAD16FF7C7B46D5C01AA2B9F2D7644D44CE5AFB7F29C615E494BC9697",
-  "derivedSha256": "1888A11AF293B9219CE2ED110FA80D11029C4DE750DCF195E94D9E162E8F50A7",
+  "derivedSha256": "CBD901B302C2824B711E9B3D135B2EB841D69992E46573567E6E443B699AA28A",
   "linetypes": [
     {
       "name": "штриховая2",
