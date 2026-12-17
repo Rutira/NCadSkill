@@ -14,8 +14,9 @@ namespace NCadSkill.Commands
         {
             bool maskPassed = VectorTextMaskBuilder.RunSyntheticFixtures(out string maskResult);
             bool entityPassed = VectorEntityPathExtractor.RunSyntheticFixtures(out string entityResult);
-            bool passed = maskPassed && entityPassed;
-            string result = maskResult + "; " + entityResult;
+            bool groupingPassed = VectorEntityCandidateGrouper.RunSyntheticFixtures(out string groupingResult);
+            bool passed = maskPassed && entityPassed && groupingPassed;
+            string result = maskResult + "; " + entityResult + "; " + groupingResult;
             string marker = SelfTestCommandName + (passed ? ": PASS; " : ": FAIL; ") + result;
             Diagnostics.Write(marker);
             var document = Application.DocumentManager.MdiActiveDocument;
