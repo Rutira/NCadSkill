@@ -16,8 +16,9 @@ namespace NCadSkill.Commands
             bool entityPassed = VectorEntityPathExtractor.RunSyntheticFixtures(out string entityResult);
             bool groupingPassed = VectorEntityCandidateGrouper.RunSyntheticFixtures(out string groupingResult);
             bool glyphPassed = VectorGlyphClassifier.RunSyntheticFixtures(out string glyphResult);
-            bool passed = maskPassed && entityPassed && groupingPassed && glyphPassed;
-            string result = maskResult + "; " + entityResult + "; " + groupingResult + "; " + glyphResult;
+            bool wordPassed = VectorGlyphWordSegmenter.RunSyntheticFixtures(out string wordResult);
+            bool passed = maskPassed && entityPassed && groupingPassed && glyphPassed && wordPassed;
+            string result = maskResult + "; " + entityResult + "; " + groupingResult + "; " + glyphResult + "; " + wordResult;
             string marker = SelfTestCommandName + (passed ? ": PASS; " : ": FAIL; ") + result;
             Diagnostics.Write(marker);
             var document = Application.DocumentManager.MdiActiveDocument;

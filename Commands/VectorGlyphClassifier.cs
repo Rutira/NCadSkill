@@ -155,11 +155,29 @@ namespace NCadSkill.Commands
             throw new ArgumentOutOfRangeException(nameof(symbol));
         }
 
+        internal static void AppendPrototypePaths(char symbol, double offsetX, List<VectorPath2d> output)
+        {
+            foreach (GlyphPrototype prototype in Prototypes)
+            {
+                if (prototype.Symbol != symbol) continue;
+                AppendPrototypePaths(prototype, offsetX, output);
+                return;
+            }
+            throw new ArgumentOutOfRangeException(nameof(symbol));
+        }
+
         private static VectorMask BuildPrototypeMask(GlyphPrototype prototype)
+        {
+            var paths = new List<VectorPath2d>();
+            AppendPrototypePaths(prototype, 0, paths);
+            return VectorTextMaskBuilder.Build(paths);
+        }
+
+        private static void AppendPrototypePaths(GlyphPrototype prototype, double offsetX,
+            List<VectorPath2d> paths)
         {
             if (prototype.Rows.Length != GridHeight)
                 throw new InvalidOperationException("Prototype row count must be 7: " + prototype.Symbol);
-            var paths = new List<VectorPath2d>();
             for (int row = 0; row < GridHeight; row++)
             {
                 string pattern = prototype.Rows[row];
@@ -176,12 +194,11 @@ namespace NCadSkill.Commands
                     double y = GridHeight - 1 - row;
                     paths.Add(new VectorPath2d(new[]
                     {
-                        new VectorPoint2d(first, y), new VectorPoint2d(last, y)
+                        new VectorPoint2d(offsetX + first, y), new VectorPoint2d(offsetX + last, y)
                     }, false));
                     column++;
                 }
             }
-            return VectorTextMaskBuilder.Build(paths);
         }
 
         private static bool[,] Downsample(VectorMask mask, int left, int rightExclusive)

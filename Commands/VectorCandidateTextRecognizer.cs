@@ -9,18 +9,22 @@ namespace NCadSkill.Commands
         public int ComponentsConsidered;
         public int SkippedByShapeGate;
         public int EmptyMasks;
+        public int AcceptedWords;
+        public int RejectedWords;
         public int AcceptedGlyphs;
         public int RejectedGlyphs;
         public double MeanConfidence;
         public string Predictions = string.Empty;
+        public readonly List<string> PreviewExamples = new List<string>();
 
         public string ToSummary()
         {
-            return "glyphComponents=" + ComponentsConsidered +
+            return "componentsConsidered=" + ComponentsConsidered +
                 ", shapeGateSkipped=" + SkippedByShapeGate + ", emptyMasks=" + EmptyMasks +
+                ", wordsAccepted=" + AcceptedWords + ", wordsRejected=" + RejectedWords +
                 ", glyphAccepted=" + AcceptedGlyphs + ", glyphRejected=" + RejectedGlyphs +
                 ", meanConfidence=" + MeanConfidence.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) +
-                ", predictions=" + Predictions;
+                ", textCandidates=" + Predictions + ", examples=[" + string.Join("|", PreviewExamples.ToArray()) + "]";
         }
     }
 
@@ -40,7 +44,7 @@ namespace NCadSkill.Commands
         {
             if (grouping == null) throw new ArgumentNullException(nameof(grouping));
             var summary = new VectorCandidateClassificationSummary();
-            var predictions = new Dictionary<char, int>();
+            var predictions = new Dictionary<string, int>(StringComparer.Ordinal);
             double confidenceTotal = 0;
 
             foreach (VectorTextComponent component in grouping.Components)
@@ -57,34 +61,44 @@ namespace NCadSkill.Commands
                     continue;
                 }
 
-                summary.ComponentsConsidered++;
-                VectorMask mask = VectorTextMaskBuilder.Build(component.Paths);
+                int maskWidth = (int)Math.Ceiling(32.0 * Math.Max(1.0, aspect));
+                maskWidth = Math.Max(24, Math.Min(160, maskWidth));
+                VectorMask mask = VectorTextMaskBuilder.Build(component.Paths, maskWidth, 32);
                 if (mask.InkCount < 5)
                 {
                     summary.EmptyMasks++;
                     continue;
                 }
-                VectorGlyphMatch match = VectorGlyphClassifier.Classify(mask);
-                confidenceTotal += match.Confidence;
+                summary.ComponentsConsidered++;
+                VectorGlyphWordMatch match = VectorGlyphWordSegmenter.Recognize(mask);
+                confidenceTotal += match.MeanConfidence;
+                summary.AcceptedGlyphs += match.AcceptedGlyphCount;
+                summary.RejectedGlyphs += match.GlyphCount - match.AcceptedGlyphCount;
                 if (!match.Accepted)
                 {
-                    summary.RejectedGlyphs++;
+                    summary.RejectedWords++;
                     continue;
                 }
 
-                summary.AcceptedGlyphs++;
+                summary.AcceptedWords++;
                 int count;
-                predictions.TryGetValue(match.Symbol, out count);
-                predictions[match.Symbol] = count + 1;
+                predictions.TryGetValue(match.Text, out count);
+                predictions[match.Text] = count + 1;
+                if (summary.PreviewExamples.Count < 12)
+                {
+                    summary.PreviewExamples.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "{0}@{1:0.##},{2:0.##};conf={3:0.00};entities={4}", match.Text,
+                        component.Bounds.MinX, component.Bounds.MinY, match.MeanConfidence, component.Entities.Count));
+                }
             }
 
             if (summary.ComponentsConsidered > 0)
                 summary.MeanConfidence = confidenceTotal / summary.ComponentsConsidered;
-            var ordered = new List<KeyValuePair<char, int>>(predictions);
-            ordered.Sort(delegate(KeyValuePair<char, int> left, KeyValuePair<char, int> right)
+            var ordered = new List<KeyValuePair<string, int>>(predictions);
+            ordered.Sort(delegate(KeyValuePair<string, int> left, KeyValuePair<string, int> right)
             {
                 int byCount = right.Value.CompareTo(left.Value);
-                return byCount != 0 ? byCount : left.Key.CompareTo(right.Key);
+                return byCount != 0 ? byCount : string.CompareOrdinal(left.Key, right.Key);
             });
             var builder = new StringBuilder();
             int limit = Math.Min(12, ordered.Count);
