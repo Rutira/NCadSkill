@@ -37,4 +37,10 @@
     <Reference Include="System.Runtime" HintPath="$(Net60RefPath)\System.Runtime.dll" Private="False" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="enterprise-layers.json">
+      <LogicalName>NCadSkill.enterprise-layers.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "sourceDwg": "example/test/pidTubeLineLayers_Example01.dwg",
+  "derivedDwg": "example/test/pidTubeLineLayers_Example01_NCadSkill.dwg",
+  "sourceSha256": "605322CBAD16FF7C7B46D5C01AA2B9F2D7644D44CE5AFB7F29C615E494BC9697",
+  "derivedSha256": "1888A11AF293B9219CE2ED110FA80D11029C4DE750DCF195E94D9E162E8F50A7",
+  "linetypes": [
+    {
+      "name": "штриховая2",
+      "patternLength": 2.0,
+      "pattern": [1.0, -1.0]
+    }
+  ],
+  "layers": [
+    { "name": "0", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": false },
+    { "name": "Defpoints", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": false, "managed": false },
+    { "name": "Трубы", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Мойка", "aci": 6, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Продукт", "aci": 30, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Оборудование", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Клапаны", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Ледяная вода", "aci": 4, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Вода", "aci": 5, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Пар", "aci": 1, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Инструменты", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Электронный сигнал", "aci": 3, "linetype": "штриховая2", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Горячая вода", "aci": 11, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Моторы_насосы", "aci": 7, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true },
+    { "name": "Воздух", "aci": 8, "linetype": "Continuous", "lineweight": -3, "plottable": true, "managed": true }
+  ],
+  "mappings": {
+    "product": "Продукт",
+    "water": "Вода",
+    "chilledWater": "Ледяная вода",
+    "steam": "Пар",
+    "condensate": "Пар",
+    "compressedAir": "Воздух",
+    "hotWater": "Горячая вода",
+    "wash": "Мойка",
+    "signal": "Электронный сигнал"
+  }
+}
