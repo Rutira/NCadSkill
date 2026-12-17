@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using HostMgd.ApplicationServices;
 using Teigha.DatabaseServices;
 using Teigha.Runtime;
@@ -11,6 +12,17 @@ namespace NCadSkill.Commands
     public static class VectorEntityDiagnosticCommands
     {
         public const string CommandName = "NCS_VECTOR_TEXT_GEOMETRY_DIAG";
+
+        /// <summary>
+        /// s18: per-component detail diagnostic for ground-truth measurement on real
+        /// geometry (agents/verify-s18-*.md). Same read-only scan as CommandName, but
+        /// logs one line per grouping component: outcome, world bounds, classifier
+        /// text/confidence and per-run glyph distances/margins. Diagnostics only:
+        /// no DBText/MText creation, no geometry erasure.
+        /// </summary>
+        public const string DetailCommandName = "NCS_VECTOR_TEXT_GEOMETRY_DETAIL";
+        private const int MaxDetailLines = 4000;
+        private const int MaxRunsPerDetailLine = 12;
 
         [CommandMethod(CommandName)]
         public static void RunDiagnostic()
@@ -37,7 +49,130 @@ namespace NCadSkill.Commands
             }
         }
 
+        [CommandMethod(DetailCommandName)]
+        public static void RunDiagnosticDetail()
+        {
+            Diagnostics.Write(DetailCommandName + ": вызов");
+            var document = Application.DocumentManager.MdiActiveDocument;
+            if (document == null || document.Database == null)
+            {
+                Diagnostics.Write(DetailCommandName + ": нет активного документа/базы данных");
+                return;
+            }
+
+            try
+            {
+                DiagnosticTotals totals = CollectGeometry(document.Database);
+                totals.Grouping = VectorEntityCandidateGrouper.Group(totals.Geometry, 5.0);
+
+                var invariant = System.Globalization.CultureInfo.InvariantCulture;
+                int logged = 0;
+                int overCap = 0;
+                int accepted = 0;
+                int rejected = 0;
+                int skippedShape = 0;
+                int emptyMasks = 0;
+                foreach (VectorTextComponent component in totals.Grouping.Components)
+                {
+                    if (logged >= MaxDetailLines)
+                    {
+                        overCap++;
+                        continue;
+                    }
+                    VectorComponentClassification classification = VectorCandidateTextRecognizer.ClassifyComponent(
+                        component.Paths, component.Bounds, component.Entities.Count);
+                    switch (classification.Outcome)
+                    {
+                        case VectorComponentOutcome.Accepted: accepted++; break;
+                        case VectorComponentOutcome.Rejected: rejected++; break;
+                        case VectorComponentOutcome.SkippedShape: skippedShape++; break;
+                        case VectorComponentOutcome.EmptyMask: emptyMasks++; break;
+                    }
+                    Diagnostics.Write(DetailCommandName + "|" + BuildDetailLine(logged, component, classification));
+                    logged++;
+                }
+
+                string summary = "PASS; entities=" + totals.EntitiesVisited.ToString(invariant) +
+                    ", components=" + totals.Grouping.Components.Count.ToString(invariant) +
+                    ", logged=" + logged.ToString(invariant) + ", overCap=" + overCap.ToString(invariant) +
+                    ", accepted=" + accepted.ToString(invariant) + ", rejected=" + rejected.ToString(invariant) +
+                    ", skippedShape=" + skippedShape.ToString(invariant) +
+                    ", emptyMasks=" + emptyMasks.ToString(invariant);
+                Diagnostics.Write(DetailCommandName + ": " + summary);
+                document.Editor.WriteMessage("\n" + DetailCommandName + ": " + summary + "\n");
+            }
+            catch (System.Exception ex)
+            {
+                Diagnostics.Write(DetailCommandName + ": ERROR: " + ex);
+                document.Editor.WriteMessage("\n" + DetailCommandName + ": ERROR: " + ex.Message + "\n");
+            }
+        }
+
+        private static string BuildDetailLine(int index, VectorTextComponent component,
+            VectorComponentClassification classification)
+        {
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            VectorBounds2d bounds = component.Bounds;
+            double width = bounds.Width;
+            double height = bounds.Height;
+            double aspect = height <= 0.000001 ? double.PositiveInfinity : width / height;
+            var builder = new StringBuilder();
+            builder.Append("idx=").Append(index.ToString(invariant));
+            builder.Append("|outcome=").Append(classification.Outcome.ToString());
+            builder.Append("|bounds=").Append(FmtInvariant(bounds.MinX)).Append(',')
+                .Append(FmtInvariant(bounds.MinY)).Append(',')
+                .Append(FmtInvariant(bounds.MaxX)).Append(',')
+                .Append(FmtInvariant(bounds.MaxY));
+            builder.Append("|ent=").Append(component.Entities.Count.ToString(invariant));
+            builder.Append("|maxdim=").Append(FmtInvariant(bounds.MaxDimension));
+            builder.Append("|aspect=").Append(double.IsInfinity(aspect) ? "inf" : FmtInvariant(aspect));
+
+            VectorGlyphWordMatch? match = classification.Match;
+            if (classification.Outcome == VectorComponentOutcome.SkippedShape)
+            {
+                builder.Append("|skip=").Append(
+                    VectorCandidateTextRecognizer.DescribeShapeSkip(component.Entities.Count, width, height));
+            }
+            if (match != null)
+            {
+                builder.Append("|text=").Append(match.Text.Replace('|', '/'));
+                builder.Append("|acc=").Append(match.Accepted ? "1" : "0");
+                builder.Append("|conf=").Append(FmtInvariant(match.MeanConfidence));
+                builder.Append("|accG=").Append(match.AcceptedGlyphCount.ToString(invariant))
+                    .Append('/').Append(match.GlyphCount.ToString(invariant));
+                var runs = new List<string>();
+                int runLimit = Math.Min(MaxRunsPerDetailLine, match.RunMatches.Count);
+                for (int i = 0; i < runLimit; i++)
+                {
+                    VectorGlyphMatch run = match.RunMatches[i];
+                    runs.Add(run.Symbol + "," + FmtInvariant(run.Distance) + "," +
+                        FmtInvariant(run.Margin) + "," + (run.Accepted ? "1" : "0"));
+                }
+                builder.Append("|runs=").Append(string.Join(";", runs.ToArray()));
+                if (match.RunMatches.Count > runLimit)
+                    builder.Append("|runsOver=").Append((match.RunMatches.Count - runLimit).ToString(invariant));
+            }
+            else if (classification.Outcome == VectorComponentOutcome.EmptyMask && classification.Mask != null)
+            {
+                builder.Append("|ink=").Append(classification.Mask.InkCount.ToString(invariant));
+            }
+            return builder.ToString();
+        }
+
+        private static string FmtInvariant(double value)
+        {
+            return value.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         private static DiagnosticTotals ScanModelSpace(Database database)
+        {
+            DiagnosticTotals totals = CollectGeometry(database);
+            totals.Grouping = VectorEntityCandidateGrouper.Group(totals.Geometry, 5.0);
+            totals.TextClassification = VectorCandidateTextRecognizer.Diagnose(totals.Grouping);
+            return totals;
+        }
+
+        private static DiagnosticTotals CollectGeometry(Database database)
         {
             var totals = new DiagnosticTotals();
             using (Transaction transaction = database.TransactionManager.StartTransaction())
@@ -99,8 +234,6 @@ namespace NCadSkill.Commands
                 }
                 transaction.Commit();
             }
-            totals.Grouping = VectorEntityCandidateGrouper.Group(totals.Geometry, 5.0);
-            totals.TextClassification = VectorCandidateTextRecognizer.Diagnose(totals.Grouping);
             return totals;
         }
 

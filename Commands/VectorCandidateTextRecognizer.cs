@@ -136,16 +136,38 @@ namespace NCadSkill.Commands
             return summary;
         }
 
+        /// <summary>
+        /// Human-readable reason why a component fails the shape gate ("none" when it passes).
+        /// Single source of truth shared by ClassifyComponent and the s18 per-component
+        /// detail diagnostic (agents/verify-s18-*.md); gate values stay identical.
+        /// </summary>
+        internal static string DescribeShapeSkip(int entityCount, double width, double height)
+        {
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            if (entityCount <= 0 || entityCount > MaxComponentEntities)
+                return "ent=" + entityCount.ToString(invariant);
+            double maxDimension = Math.Max(width, height);
+            if (maxDimension > MaxComponentDimension)
+                return "dim>" + MaxComponentDimension.ToString("0.##", invariant);
+            if (height <= MinComponentHeight)
+                return "height<=" + MinComponentHeight.ToString("0.##", invariant);
+            double aspect = height <= MinComponentHeight ? double.PositiveInfinity : width / height;
+            if (aspect < MinAspectRatio)
+                return "aspect<" + MinAspectRatio.ToString("0.##", invariant);
+            if (aspect > MaxAspectRatio)
+                return "aspect>" + MaxAspectRatio.ToString("0.##", invariant);
+            return "none";
+        }
+
         internal static VectorComponentClassification ClassifyComponent(IList<VectorPath2d> paths,
             VectorBounds2d bounds, int entityCount)
         {
             double width = bounds.Width;
             double height = bounds.Height;
-            double maxDimension = bounds.MaxDimension;
-            double aspect = height <= MinComponentHeight ? double.PositiveInfinity : width / height;
-            if (entityCount <= 0 || entityCount > MaxComponentEntities || maxDimension > MaxComponentDimension ||
-                height <= MinComponentHeight || aspect < MinAspectRatio || aspect > MaxAspectRatio)
+            if (DescribeShapeSkip(entityCount, width, height) != "none")
                 return new VectorComponentClassification(VectorComponentOutcome.SkippedShape, null, null);
+
+            double aspect = height <= MinComponentHeight ? double.PositiveInfinity : width / height;
 
             int maskWidth = (int)Math.Ceiling(32.0 * Math.Max(1.0, aspect));
             maskWidth = Math.Max(24, Math.Min(160, maskWidth));
