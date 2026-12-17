@@ -28,6 +28,29 @@ namespace NCadSkill.Commands
         }
     }
 
+    internal enum VectorComponentOutcome
+    {
+        SkippedShape,
+        EmptyMask,
+        Rejected,
+        Accepted
+    }
+
+    internal sealed class VectorComponentClassification
+    {
+        public VectorComponentOutcome Outcome { get; }
+        public VectorGlyphWordMatch? Match { get; }
+        public VectorMask? Mask { get; }
+
+        public VectorComponentClassification(VectorComponentOutcome outcome, VectorGlyphWordMatch? match,
+            VectorMask? mask)
+        {
+            Outcome = outcome;
+            Match = match;
+            Mask = mask;
+        }
+    }
+
     /// <summary>
     /// Confidence-only classifier diagnostic on small connected components. It deliberately
     /// emits candidate glyphs only; it never creates text or erases source geometry.
@@ -49,28 +72,21 @@ namespace NCadSkill.Commands
 
             foreach (VectorTextComponent component in grouping.Components)
             {
-                double width = component.Bounds.Width;
-                double height = component.Bounds.Height;
-                double maxDimension = component.Bounds.MaxDimension;
-                double aspect = height <= MinComponentHeight ? double.PositiveInfinity : width / height;
-                if (component.Entities.Count == 0 || component.Entities.Count > MaxComponentEntities ||
-                    maxDimension > MaxComponentDimension || height <= MinComponentHeight ||
-                    aspect < MinAspectRatio || aspect > MaxAspectRatio)
+                VectorComponentClassification classification = ClassifyComponent(
+                    component.Paths, component.Bounds, component.Entities.Count);
+                if (classification.Outcome == VectorComponentOutcome.SkippedShape)
                 {
                     summary.SkippedByShapeGate++;
                     continue;
                 }
-
-                int maskWidth = (int)Math.Ceiling(32.0 * Math.Max(1.0, aspect));
-                maskWidth = Math.Max(24, Math.Min(160, maskWidth));
-                VectorMask mask = VectorTextMaskBuilder.Build(component.Paths, maskWidth, 32);
-                if (mask.InkCount < 5)
+                if (classification.Outcome == VectorComponentOutcome.EmptyMask)
                 {
                     summary.EmptyMasks++;
                     continue;
                 }
+
                 summary.ComponentsConsidered++;
-                VectorGlyphWordMatch match = VectorGlyphWordSegmenter.Recognize(mask);
+                VectorGlyphWordMatch match = classification.Match!;
                 confidenceTotal += match.MeanConfidence;
                 summary.AcceptedGlyphs += match.AcceptedGlyphCount;
                 summary.RejectedGlyphs += match.GlyphCount - match.AcceptedGlyphCount;
@@ -109,6 +125,28 @@ namespace NCadSkill.Commands
             }
             summary.Predictions = builder.ToString();
             return summary;
+        }
+
+        internal static VectorComponentClassification ClassifyComponent(IList<VectorPath2d> paths,
+            VectorBounds2d bounds, int entityCount)
+        {
+            double width = bounds.Width;
+            double height = bounds.Height;
+            double maxDimension = bounds.MaxDimension;
+            double aspect = height <= MinComponentHeight ? double.PositiveInfinity : width / height;
+            if (entityCount <= 0 || entityCount > MaxComponentEntities || maxDimension > MaxComponentDimension ||
+                height <= MinComponentHeight || aspect < MinAspectRatio || aspect > MaxAspectRatio)
+                return new VectorComponentClassification(VectorComponentOutcome.SkippedShape, null, null);
+
+            int maskWidth = (int)Math.Ceiling(32.0 * Math.Max(1.0, aspect));
+            maskWidth = Math.Max(24, Math.Min(160, maskWidth));
+            VectorMask mask = VectorTextMaskBuilder.Build(paths, maskWidth, 32);
+            if (mask.InkCount < 5)
+                return new VectorComponentClassification(VectorComponentOutcome.EmptyMask, null, mask);
+
+            VectorGlyphWordMatch match = VectorGlyphWordSegmenter.Recognize(mask);
+            return new VectorComponentClassification(match.Accepted ? VectorComponentOutcome.Accepted :
+                VectorComponentOutcome.Rejected, match, mask);
         }
     }
 }
